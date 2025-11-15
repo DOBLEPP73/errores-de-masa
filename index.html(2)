@@ -1,0 +1,259 @@
+#include <iostream>
+#include <cmath>
+#include <vector>
+#include <iomanip>
+#include <string>
+
+using namespace std;
+
+const double PI = 3.141592653589793;
+
+struct Medida {
+    double valores[4];
+    double promedio;
+    double errorAbsoluto;
+    double errorRelativoPorcentual;
+};
+
+struct Objeto {
+    string forma;
+    string nombreForma;
+
+    double masaMedidas[4];
+    double masaPromedio;
+    double errorMasa;
+
+    Medida L1, L2, L3;
+
+    double volumen;
+    double errorVolumen;
+    double densidad;
+    double errorDensidad;
+};
+
+//--------------------------------------------------------------
+// FUNCIONES DE CALCULO
+//--------------------------------------------------------------
+
+double calcularPromedio(double valores[], int n) {
+    double suma = 0;
+    for (int i = 0; i < n; i++) suma += valores[i];
+    return suma / n;
+}
+
+double calcularErrorAbsoluto(double valores[], int n, double promedio) {
+    double suma = 0;
+    for (int i = 0; i < n; i++)
+        suma += pow(valores[i] - promedio, 2);
+    return sqrt(suma / (n - 1));
+}
+
+double calcularErrorRelativo(double errorAbs, double promedio) {
+    if (promedio == 0) return 0;
+    return (errorAbs / promedio) * 100.0;
+}
+
+void procesarMedida(Medida &m) {
+    m.promedio = calcularPromedio(m.valores, 4);
+    m.errorAbsoluto = calcularErrorAbsoluto(m.valores, 4, m.promedio);
+    m.errorRelativoPorcentual = calcularErrorRelativo(m.errorAbsoluto, m.promedio);
+}
+
+// Volúmenes + errores ------------------------------------------
+
+double volumenCuadrado(double lado, double alto) {
+    return pow(lado, 2) * alto;
+}
+
+double errorVolumenCuadrado(double lado, double alto, double eL, double eH) {
+    double dVdl = 2.0 * lado * alto;
+    double dVdh = pow(lado, 2);
+    return sqrt(pow(dVdl * eL, 2) + pow(dVdh * eH, 2));
+}
+
+double volumenEsfera(double r) {
+    return (4.0 / 3.0) * PI * pow(r, 3);
+}
+
+double errorVolumenEsfera(double r, double eR) {
+    return 4.0 * PI * pow(r, 2) * eR;
+}
+
+double volumenCilindro(double r, double h) {
+    return PI * pow(r, 2) * h;
+}
+
+double errorVolumenCilindro(double r, double h, double eR, double eH) {
+    double dVdr = 2.0 * PI * r * h;
+    double dVdh = PI * pow(r, 2);
+    return sqrt(pow(dVdr * eR, 2) + pow(dVdh * eH, 2));
+}
+
+double volumenCuna(double l, double a, double h) {
+    return 0.5 * l * a * h;
+}
+
+double errorVolumenCuna(double l, double a, double h, double eL, double eA, double eH) {
+    return 0.5 * sqrt(pow(a * h * eL, 2) + pow(l * h * eA, 2) + pow(l * a * eH, 2));
+}
+
+double volumenCono(double r, double h) {
+    return (1.0 / 3.0) * PI * pow(r, 2) * h;
+}
+
+double errorVolumenCono(double r, double h, double eR, double eH) {
+    double dVdr = (2.0 / 3.0) * PI * r * h;
+    double dVdh = (1.0 / 3.0) * PI * pow(r, 2);
+    return sqrt(pow(dVdr * eR, 2) + pow(dVdh * eH, 2));
+}
+
+//--------------------------------------------------------------
+// CALCULOS GENERALES
+//--------------------------------------------------------------
+
+void calcularVolumen(Objeto &obj) {
+    if (obj.forma == "1") {
+        obj.volumen = volumenCuadrado(obj.L1.promedio, obj.L2.promedio);
+        obj.errorVolumen = errorVolumenCuadrado(obj.L1.promedio, obj.L2.promedio,
+                                                obj.L1.errorAbsoluto, obj.L2.errorAbsoluto);
+    } else if (obj.forma == "2") {
+        obj.volumen = volumenEsfera(obj.L1.promedio);
+        obj.errorVolumen = errorVolumenEsfera(obj.L1.promedio, obj.L1.errorAbsoluto);
+
+    } else if (obj.forma == "3") {
+        obj.volumen = volumenCilindro(obj.L1.promedio, obj.L2.promedio);
+        obj.errorVolumen = errorVolumenCilindro(obj.L1.promedio, obj.L2.promedio,
+                                                obj.L1.errorAbsoluto, obj.L2.errorAbsoluto);
+
+    } else if (obj.forma == "4") {
+        obj.volumen = volumenCuna(obj.L1.promedio, obj.L2.promedio, obj.L3.promedio);
+        obj.errorVolumen = errorVolumenCuna(obj.L1.promedio, obj.L2.promedio, obj.L3.promedio,
+                                            obj.L1.errorAbsoluto, obj.L2.errorAbsoluto, obj.L3.errorAbsoluto);
+
+    } else if (obj.forma == "5") {
+        obj.volumen = volumenCono(obj.L1.promedio, obj.L2.promedio);
+        obj.errorVolumen = errorVolumenCono(obj.L1.promedio, obj.L2.promedio,
+                                            obj.L1.errorAbsoluto, obj.L2.errorAbsoluto);
+    }
+}
+
+void calcularDensidad(Objeto &obj) {
+    obj.densidad = obj.masaPromedio / obj.volumen;
+
+    double errorRelM = obj.errorMasa / obj.masaPromedio;
+    double errorRelV = obj.errorVolumen / obj.volumen;
+
+    obj.errorDensidad = obj.densidad * sqrt(pow(errorRelM, 2) + pow(errorRelV, 2));
+}
+
+//--------------------------------------------------------------
+// REGRESION LINEAL
+//--------------------------------------------------------------
+
+void regresionLineal(vector<Objeto> &objetos, double &pendiente,
+                     double &intercepto, double &r2) {
+
+    int n = objetos.size();
+    double sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+
+    for (int i = 0; i < n; i++) {
+        double x = objetos[i].volumen;
+        double y = objetos[i].masaPromedio;
+
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumX2 += x * x;
+    }
+
+    pendiente = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+    intercepto = (sumY - pendiente * sumX) / n;
+
+    double promY = sumY / n;
+    double SSres = 0, SStot = 0;
+
+    for (int i = 0; i < n; i++) {
+        double yPred = pendiente * objetos[i].volumen + intercepto;
+        SSres += pow(objetos[i].masaPromedio - yPred, 2);
+        SStot += pow(objetos[i].masaPromedio - promY, 2);
+    }
+
+    r2 = 1 - (SSres / SStot);
+}
+
+//--------------------------------------------------------------
+// MAIN
+//--------------------------------------------------------------
+
+int main() {
+
+    vector<Objeto> objetos;
+
+    cout << fixed << setprecision(4);
+    cout << "\n========================================\n";
+    cout << " Calculadora de Analisis de Errores\n";
+    cout << " Laboratorio de Fisica I - UIS\n";
+    cout << "========================================\n";
+
+    int opcion;
+
+    while (true) {
+        cout << "\n--- Menu ---\n";
+        cout << "1. Cuadrado\n2. Esfera\n3. Cilindro\n4. Cuna\n5. Cono\n";
+        cout << "0. Terminar\nSeleccione forma: ";
+        cin >> opcion;
+
+        if (opcion == 0) break;
+        if (opcion < 1 || opcion > 5) {
+            cout << "Opcion no valida.\n";
+            continue;
+        }
+
+        Objeto obj;
+        obj.forma = to_string(opcion);
+
+        if (opcion == 1) obj.nombreForma = "Cuadrado";
+        else if (opcion == 2) obj.nombreForma = "Esfera";
+        else if (opcion == 3) obj.nombreForma = "Cilindro";
+        else if (opcion == 4) obj.nombreForma = "Cuna";
+        else obj.nombreForma = "Cono";
+
+        cout << "\nMasa (g): ";
+        double masa;
+        cin >> masa;
+
+        for (int i = 0; i < 4; i++)
+            obj.masaMedidas[i] = masa;
+
+        obj.masaPromedio = masa;
+        obj.errorMasa = 0.01;
+
+        // Medición L1
+        cout << "\nIngresar 4 medidas de L1 (cm):\n";
+        for (int i = 0; i < 4; i++) cin >> obj.L1.valores[i];
+        procesarMedida(obj.L1);
+
+        // Medición L2
+        if (opcion != 2) {
+            cout << "\nIngresar 4 medidas de L2 (cm):\n";
+            for (int i = 0; i < 4; i++) cin >> obj.L2.valores[i];
+            procesarMedida(obj.L2);
+        }
+
+        // Medición L3 solo para CUNA
+        if (opcion == 4) {
+            cout << "\nIngresar 4 medidas de L3 (cm):\n";
+            for (int i = 0; i < 4; i++) cin >> obj.L3.valores[i];
+            procesarMedida(obj.L3);
+        }
+
+        calcularVolumen(obj);
+        calcularDensidad(obj);
+
+        objetos.push_back(obj);
+    }
+
+    cout << "\nFIN DEL PROGRAMA\n";
+
+    return 0;
+}
